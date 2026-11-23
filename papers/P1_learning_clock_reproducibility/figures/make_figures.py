@@ -80,6 +80,20 @@ for s in SEEDS:
 data["seed_measures"] = meas
 data["sleep_cycles"] = {s: sum(1 for r in SR[s] if r["state"] == "sleep") for s in SEEDS}
 
+# Exposure ledger (Table 5). Chunks read are not logged; the code reads at most
+# 32 chunks per wake cycle and none in sleep, so 32 x wake cycles is an upper bound.
+ledger_rows = {
+    "wake_cycles": [len(SR[s]) - data["sleep_cycles"][s] for s in SEEDS],
+    "sleep_cycles": [data["sleep_cycles"][s] for s in SEEDS],
+    "chunks_read_upper_bound": [32 * (len(SR[s]) - data["sleep_cycles"][s]) for s in SEEDS],
+    "traces_tagged": [SS[s]["tagged"] for s in SEEDS],
+    "traces_captured": [SS[s]["captured"] for s in SEEDS],
+}
+data["exposure_ledger"] = {k: {"per_seed": v, "mean": st.mean(v), "sd": st.stdev(v), "cv_pct": st.stdev(v) / st.mean(v) * 100}
+                           for k, v in ledger_rows.items()}
+w = ledger_rows["wake_cycles"]
+data["exposure_trigger_wake_cycles"] = max(2 * st.stdev(w), 0.05 * st.mean(w))
+
 # Two-sided 0.975 quantiles of Student's t (df 1 to 19)
 T975 = [None, 12.706, 4.303, 3.182, 2.776, 2.571, 2.447, 2.365, 2.306, 2.262, 2.228,
         2.201, 2.179, 2.160, 2.145, 2.131, 2.120, 2.110, 2.101, 2.093]

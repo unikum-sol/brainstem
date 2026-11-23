@@ -1,13 +1,13 @@
 ---
 title: "Learning on an Experience Clock: A General Method for Repeatable and Paired Evaluation of Stochastic Learners, Demonstrated on a Biologically Inspired Text Learner"
-author: "Unikum-Sol"
+author: "Nick Stephan"
 date: "Draft of 17 November 2026"
 status: "Preprint draft, not peer reviewed"
 ---
 
 # Learning on an Experience Clock: A General Method for Repeatable and Paired Evaluation of Stochastic Learners, Demonstrated on a Biologically Inspired Text Learner
 
-**Unikum-Sol**
+**Nick Stephan**
 
 Draft of 17 November 2026. Preprint draft, not peer reviewed.
 
@@ -20,6 +20,8 @@ Draft of 17 November 2026. Preprint draft, not peer reviewed.
 1. **An experience clock.** Learning time advances by one tick per learning cycle and is stored with the learner's state. This follows evidence that forgetting depends mainly on intervening experience and that the brain builds time from events.
 2. **Deterministic noise.** Every random stream is seeded from run seed, cycle, component and purpose, in the spirit of counter-based generators. Iteration and ties are totally ordered, and each cycle is atomic. A run then depends only on its start state, its code and its run seed.
 3. **Seeds as replicate individuals.** Variants are compared on common seeds by paired differences against a non-inferiority margin fixed in advance.
+
+A tick is a unit of developmental time, not a unit of experience. Every run therefore keeps an exposure ledger. A variant that changes the experience per tick receives a second, exposure-matched comparison next to the primary comparison at equal ticks.
 
 We state the requirements as a checklist with a test for each, so the method can be applied to other learners.
 
@@ -66,8 +68,9 @@ We treat the timing and the noise of a learner as part of its stored state (Sect
 - **An experience clock** replaces wall-clock time inside learning. It is grounded in research on forgetting and on the neural representation of time (Section 2.1).
 - **Counter-based random streams, total ordering and atomic cycles** make a run a function of its start state, code and run seed.
 - **Run seeds become replicate individuals.** Variants are compared on common seeds against a margin fixed in advance.
+- **An exposure ledger** records how much experience each tick contained, so that a change in the unit of experience is not mistaken for an algorithmic effect (Section 3.7).
 
-Section 3.7 turns these requirements into a checklist with a test for each.
+Section 3.8 turns these requirements into a checklist with a test for each.
 
 ### 1.3 What becomes possible
 
@@ -84,7 +87,7 @@ We demonstrate the method on BrainStem, a neuro-symbolic text learner. BrainStem
 
 The contributions are:
 
-1. the method and its checklist (Section 3);
+1. the method, an explicit definition of the tick with an exposure ledger, and a checklist (Section 3);
 2. evidence in the demonstration for repeatability, restart equivalence, independence from execution speed and genuine variation between replicates (Section 5);
 3. a paired benchmark protocol with a five-seed baseline (Section 5.5);
 4. an analysis of the protocol's operating characteristics, including a weakness in its interval estimate and a remedy (Section 6).
@@ -181,6 +184,14 @@ constant within a cycle. Decay, recency, ordering and windows therefore count cy
   - habituation, which counts reconfirmations;
   - a log retention of 1,000 cycles.
 
+**What a tick is.** A tick is one complete pass of the fixed component chain. It is a unit of developmental time, comparable to age, and not a unit of experience. How much a tick contains depends on the state of the learner and on its code:
+
+- how much input is read;
+- how many learning updates are made;
+- how many items are replayed and consolidated.
+
+*In BrainStem*, a wake cycle reads up to 32 text chunks from the reading queue, and a sleep cycle reads none and replays and consolidates instead. The share of sleep cycles follows sleep pressure. Two variants with the same number of ticks can therefore have learned from different amounts of text. Section 3.7 turns this into a rule for comparisons.
+
 ### 3.3 Counter-based random streams
 
 Each random choice draws from a generator created for one component *p* and one purpose *u* in the current cycle:
@@ -219,7 +230,47 @@ Two variants *A* and *B* are compared on common seeds through the paired differe
 
 *In BrainStem*, `learning_clock.set_run_seed(con, n)` stores the seed in the database.
 
-### 3.7 Applying the method to other learners
+### 3.7 Ticks, exposure and the comparison axis
+
+**The problem.** A comparison at equal ticks is only a comparison of algorithms if a tick means the same amount of experience in both variants. If variant B reads more, updates more or replays more per tick, equal tick counts compare different amounts of learning.
+
+**Two questions, two axes.** Developmental science faces the same choice between comparing at the same age and comparing at the same amount of input:
+
+- children of the same age differ in vocabulary with the amount of speech they hear (Weisleder & Fernald 2013);
+- bilingual children look behind monolinguals of the same age in each single language, but their development in each language follows their exposure to it (Hoff et al. 2012);
+- preterm infants separate maturation from experience: one capacity followed maturational age (Peña, Pittaluga & Mehler 2010), another followed listening experience (Gonzalez-Gomez & Nazzi 2012);
+- even an equal number of training trials does not give equal consolidation when the trials are spaced differently (Tully et al. 1994).
+
+Machine learning makes the same point. Results become comparable only when the unit of experience is defined explicitly (Machado et al. 2018). Replay ratio is a performance driver of its own (Fedus et al. 2020). An advantage at equal interactions can shrink once the comparison variant gets a comparable number of updates (van Hasselt, Hessel & Aslanides 2019). Different cost measures can rank the same models differently (Dehghani et al. 2022).
+
+A comparison at equal ticks therefore answers the question "what does the learner reach at a given developmental age?". A comparison at equal exposure answers the question "how efficiently does it learn per unit of experience?". Both are legitimate, but they are different questions.
+
+**Causal framing.** The experience per tick lies on the causal path from the code variant to the outcome: it is a mediator. The comparison at equal ticks estimates the total effect of the variant, and seed pairing keeps that estimate unconfounded. Forcing paired runs to match on exposure would condition on a variable the treatment affects. That can bias an estimate even in a randomised design (Rosenbaum 1984; Montgomery, Nyhan & Torres 2018). It would also change the variant under study whenever the change in exposure is the intended effect, as when a variant is meant to make more updates per input (D'Oro et al. 2023). A unique split into direct and indirect effects does not exist when variant and exposure interact (Robins & Greenland 1992; Pearl 2001).
+
+**The rule.** We therefore keep equal ticks as the primary axis and add four elements:
+
+1. **Exposure ledger.** Every run logs per cycle:
+   - the input read;
+   - the learning updates;
+   - the replay events;
+   - the consolidation events.
+
+   The report gives each total per seed, together with the paired difference and the ratio between the variants.
+2. **Trigger.** One exposure component is named as primary in the pre-registration. Let SD<sub>A</sub> be its seed-to-seed standard deviation in the reference arm at the end of the run. The secondary analysis is required when the mean paired difference of this component exceeds both of the following:
+   - 2 SD<sub>A</sub>;
+   - a fixed floor of 5 % of the reference mean.
+
+   The floor is needed because SD<sub>A</sub> is unstable with five seeds and can be close to zero for scheduled events.
+3. **Matched-exposure readout.** Each B run is read at the first cycle *c\** at which its cumulative primary exposure reaches the value of its paired A run at the end. If B accumulates exposure more slowly, its run is extended. Determinism makes the extension exact. The paired difference *Y<sub>B</sub>(c\*) − Y<sub>A</sub>(T)* is interpreted as an efficiency comparison, not as a direct effect. Overshoot at *c\** is reported or interpolated.
+4. **Ratios are descriptive only.** Outcome per unit of exposure is reported but not tested. Ratios that share a denominator can mislead (Kronmal 1993), and the margin was fixed on the outcome itself.
+
+**Wording of the verdict.** Each verdict names its axis:
+
+- "not worse at equal ticks and at equal exposure": robust;
+- "not worse at equal ticks only": the result rests on a difference in experience per tick;
+- "not worse at equal exposure only": equally efficient per unit of experience, but slower per tick.
+
+### 3.8 Applying the method to other learners
 
 Table 1 lists the requirements, the test that checks each one, and how BrainStem meets it. A learner that passes every test can be compared with the protocol of Section 5.5.
 
@@ -233,6 +284,7 @@ Table 1 lists the requirements, the test that checks each one, and how BrainStem
 | Iteration and ties are totally ordered | A/A run with different hash salts; a run with reversed unordered queries (not yet done) | sorted sets, tie-breaking by `id` |
 | Cycles are atomic, and caches follow data versions | restart test | one commit per cycle, `data_epoch` |
 | The environment is recorded | manifest per run | code hash, Python 3.11.8, SQLite 3.43.1, operating system |
+| Exposure per tick is logged | exposure ledger per seed and paired exposure difference | wake or sleep state per cycle, tagged and captured traces per run; chunks read are bounded by 32 per wake cycle but are not yet logged directly, and replay events are not yet logged per cycle |
 
 Learners that run nondeterministic GPU kernels need deterministic kernels as well, which can be costly (Zhuang et al. 2022). That case is outside our demonstration.
 
@@ -335,7 +387,8 @@ Every variant then runs under the same conditions:
 - a criterion passes when it holds in all seeds but at most one. K9 (no exceptions, no diagnostic findings, integrity check) must hold in every seed;
 - a variant is "not worse" in a measure when the lower bound of the paired interval lies above minus the margin (default 5 % of the reference mean);
 - wall time is reported but never used to decide. Speed claims use CPU time, measured separately and paired;
-- a manifest records the code hash, the snapshot identity, the Python and SQLite versions and the machine.
+- a manifest records the code hash, the snapshot identity, the Python and SQLite versions and the machine;
+- proposed in this paper and not yet part of `PROTOCOL.md` or the tool: an exposure ledger per seed with the paired exposure difference, and the matched-exposure readout whenever the trigger of Section 3.7 fires.
 
 The tool's own bootstrap uses a fixed seed (`random.Random(20261116)`), so a comparison report is itself repeatable.
 
@@ -362,6 +415,22 @@ From the baseline the protocol derives the expected 95 % half-width of a paired 
 $$w = t_{0.975,\,4}\cdot\sqrt{2}\cdot s/\sqrt{5} \approx 1.756\, s.$$
 
 With the unrounded standard deviations, this gives 9.1 (2.8 %) for stable hypotheses, 12.7 (1.1 %) for facts, 8.7 (0.7 %) for relations and 0.010 (1.1 %) for the capture rate. The margin was set to 5 %, wide enough to confirm equal code reliably and narrow enough to detect a real loss of a few percent in the most variable measure. Seed 0 of the baseline reproduced the earlier quality run exactly (Section 5.2), which also checked that the tool measures the same quantities as the earlier scripts.
+
+**Exposure ledger of the baseline.** The baseline runs logged the wake or sleep state of every cycle and, per run, the traces tagged for consolidation and the traces captured. Chunks read were not logged directly. The code bounds them at 32 per wake cycle, so Table 5 gives that bound. Across seeds, identical code varied in exposure by 0.2 % in wake cycles and by about 2 % in tagged and captured traces. With wake cycles as the primary component, the trigger of Section 3.7 would require the matched-exposure analysis for any variant whose mean wake cycles differ by more than max(2 × 1.3, 0.05 × 589.8) ≈ 29.5 cycles. That is about 940 chunks. Here the 5 % floor decides, because the seed-to-seed spread is very small.
+
+**Table 5.** Exposure ledger of the seed baseline, 1,000 cycles per seed (data in `data/seed_baseline/`).
+
+| Component | Mean | SD | SD/mean |
+|---|---|---|---|
+| Wake cycles | 589.8 | 1.3 | 0.2 % |
+| Sleep cycles | 410.2 | 1.3 | 0.3 % |
+| Chunks read, upper bound (32 per wake cycle) | 18,874 | 42 | 0.2 % |
+| Traces tagged for consolidation | 382.6 | 7.7 | 2.0 % |
+| Traces captured | 325.8 | 5.9 | 1.8 % |
+
+**An earlier comparison as an example.** On 14 November 2026, before the learning clock existed, three variants of reading during sleep were compared over 1,000 cycles each, one run per variant (report `Sleep_Input_Gating_Preregistration_2026-11-14.md`). The variant that reads nothing during sleep reached 533 stable hypotheses, against 531 for reading during sleep. It did so with 12,896 instead of 32,000 chunks read, 60 % fewer. At equal ticks the two variants were equal. Per chunk read, the gated variant consolidated about two and a half times as much.
+
+Under the rule of Section 3.7 this exposure difference fires the trigger by far, so the verdict must name its axis: "equal at equal ticks, with 60 % less input". The change in reading and the change in the sleep schedule were one combined manipulation. No input-matched readout was made, so the efficiency difference stays descriptive. This is the situation the reviewer's objection describes, and it shows why the ledger belongs next to every verdict.
 
 ### 5.6 Two uses of determinism
 
@@ -418,6 +487,7 @@ The simulation confirms the council's independent computation (coverage 83.9 % a
 3. Fix the margin as an absolute number from the pre-registered baseline means rather than from the reference arm of the comparison itself, and justify it per measure by relevance, not only by noise. At 5 % the margin is 1.8 times the noise half-width for stable hypotheses but 5 to 8 times for facts and relations, so a loss of about 4 % in relations would pass.
 4. Use ten seeds for decisive comparisons.
 5. Archive each pre-registration under a commit hash before the first comparison run.
+6. Log the exposure ledger per cycle: chunks read, learning updates, replay events and consolidation events. Report it next to every verdict and apply the trigger and the matched-exposure readout of Section 3.7. The learning-rate study of Section 5.6 changes the number of evidence updates per re-observation by design. For that study, updates are the natural primary exposure component.
 
 ## 7 Discussion
 
@@ -426,6 +496,8 @@ The simulation confirms the council's independent computation (coverage 83.9 % a
 **Determinism and biology.** Organisms cannot be replayed, and some researchers see unpredictable, spontaneously varying behaviour as a basic biological trait (Brembs 2011). A deterministic model might therefore seem unbiological. Our answer is that the model is a scientific instrument. Bit-for-bit repeatability is a property of the experiment, not a claim about the organism. Biological variability is still represented, as the variance between run seeds. This is the same move as in animal research, where robust conclusions require planned variation across replicates (Richter, Garner & Würbel 2009; Voelkl et al. 2020). One seed is one individual; a claim about BrainStem must hold across individuals.
 
 **Repeatability and provenance.** The change did not make BrainStem learn better (Table 3), and it was not meant to. Its value lies in the four kinds of measurement listed in Section 1.3, all of which appear in the case study, the last one as a pre-registered design whose results are still pending. For a project whose long-term aim is a system that neither forgets nor hallucinates, repeatability belongs to the same family as provenance. Every learned fact can be traced to its source chunk, and every learned state can now be traced to its starting state, code and seed.
+
+**Equal time is not equal experience.** The experience clock makes runs repeatable, but it does not make a tick an equal amount of learning. Developmental science separates age from input (Section 3.7). A learner with a sleep/wake rhythm needs the same separation: sleep cycles take in no input, and how many of them occur depends on the code. The exposure ledger keeps the two axes apart.
 
 **Where the noise first acts.** The first seed-dependent difference appeared in cycle 12, right after the first sleep cycle. After that, the spread between seeds stayed within a band instead of growing (Figure 4). In this system and at this developmental stage, the stochastic parts of replay therefore produce individual variation without driving the replicates apart. Whether this holds over longer runs and from earlier developmental states is untested.
 
@@ -437,6 +509,7 @@ The simulation confirms the council's independent computation (coverage 83.9 % a
 - **Few seeds, one snapshot, one corpus.** The seed baseline has five seeds from one snapshot of one corpus (two Wikipedia categories) over 1,000 cycles. It measures run-seed variance only, not variance across snapshots, corpora, developmental stages or longer horizons (Bouthillier et al. 2021). The standard deviations are uncertain by a factor of about 0.6 to 2.9. Repeatability itself was shown at two horizons (100 and 1,000 cycles) but from one snapshot only. A robustness check from a second snapshot, for example an earlier developmental state after a learning reset, and over a longer horizon is the most useful next experiment. It was not run for this draft.
 - **The bootstrap weakness** described in Section 6 applies to every comparison made with the current tool until the recommended change is implemented.
 - **Single runs in Table 3.** The comparison of learning quality before and after the change predates the protocol and rests on one run per variant.
+- **Incomplete exposure ledger.** The runs reported here did not log chunks read, learning updates or replay events per cycle. The ledger in Table 5 uses wake cycles, an upper bound on chunks read, and per-run trace counts. The trigger and the matched-exposure readout of Section 3.7 have not yet been applied to a real comparison.
 - **Wall-time causes not separated.** The 3.8-fold difference in wall time in Section 5.2 combines parallel load and a code change; we did not separate the two.
 - **No claim about language or biology.** BrainStem is at an early developmental stage and has no language understanding. Its biological terms name mathematical state variables. This paper concerns the experimental method, not the cognitive capability.
 
@@ -468,7 +541,7 @@ This statement describes the actual division of work.
 - **Experiments and reports.** The experiments in this paper were carried out by Claude Code sessions under the author's direction, and the reports they produced are the sources cited here. This includes the learning clock, the benchmark tool, the A/A and restart tests and the seed baseline. Decisions recorded in those reports, such as the requirement that two runs from the same state must end in the same state, were the author's.
 - **Manuscript.** This manuscript was drafted by Claude (Opus 5.5) in a Claude Code session from the project's code, reports and raw data. The figures and the simulation in Section 6 were produced by the same session.
 - **Literature.** The literature was searched and every reference checked against publisher, DOI, PubMed, dblp or official documentation records by three Claude research agents acting as the advisory council described in Section 6.
-- **Revision.** The first draft was revised after a review that the author passed on [author: name the reviewer or tool]: the abstract and introduction were refocused on the method, the background was shortened, and the raw data were bundled with the paper.
+- **Revision.** The first draft was revised after a review that the author passed on [author: name the reviewer or tool]: the abstract and introduction were refocused on the method, the background was shortened, and the raw data were bundled with the paper. A later critique, which the author also passed on, pointed out that a tick is only comparable if it means the same amount of experience. In response, a three-member Claude council researched the question, and the definition of the tick, the exposure ledger and the comparison rule of Section 3.7 were added.
 - **Review.** [To be completed by the author: statement on the author's review and approval of the final text.]
 
 ## References
@@ -493,7 +566,11 @@ Brown, G. D. A., Neath, I., & Chater, N. (2007). A temporal ratio model of memor
 
 Colas, C., Sigaud, O., & Oudeyer, P.-Y. (2018). How many random seeds? Statistical power analysis in deep reinforcement learning experiments. arXiv:1806.08295.
 
+Dehghani, M., Tay, Y., Arnab, A., Beyer, L., & Vaswani, A. (2022). The efficiency misnomer. *International Conference on Learning Representations (ICLR 2022)*. https://openreview.net/forum?id=iulEMLYh1uR
+
 DiCiccio, T. J., & Efron, B. (1996). Bootstrap confidence intervals. *Statistical Science*, 11(3), 189-228. https://doi.org/10.1214/ss/1032280214
+
+D'Oro, P., Schwarzer, M., Nikishin, E., Bacon, P.-L., Bellemare, M. G., & Courville, A. (2023). Sample-efficient reinforcement learning by breaking the replay ratio barrier. *International Conference on Learning Representations (ICLR 2023)*. https://openreview.net/forum?id=OpC-9aBBVJe
 
 Efron, B. (1979). Bootstrap methods: Another look at the jackknife. *The Annals of Statistics*, 7(1), 1-26. https://doi.org/10.1214/aos/1176344552
 
@@ -505,6 +582,8 @@ Faber, M., & Gennari, S. P. (2015). In search of lost time: Reconstructing the u
 
 Faisal, A. A., Selen, L. P. J., & Wolpert, D. M. (2008). Noise in the nervous system. *Nature Reviews Neuroscience*, 9(4), 292-303. https://doi.org/10.1038/nrn2258
 
+Fedus, W., Ramachandran, P., Agarwal, R., Bengio, Y., Larochelle, H., Rowland, M., & Dabney, W. (2020). Revisiting fundamentals of experience replay. *Proceedings of the 37th International Conference on Machine Learning*, PMLR 119, 3061-3071.
+
 Fiser, J., Berkes, P., Orbán, G., & Lengyel, M. (2010). Statistically optimal perception and learning: From behavior to neural representations. *Trends in Cognitive Sciences*, 14(3), 119-130. https://doi.org/10.1016/j.tics.2010.01.003
 
 Freund, J., Brandmaier, A. M., Lewejohann, L., Kirste, I., Kritzler, M., Krüger, A., Sachser, N., Lindenberger, U., & Kempermann, G. (2013). Emergence of individuality in genetically identical mice. *Science*, 340(6133), 756-759. https://doi.org/10.1126/science.1235294
@@ -512,6 +591,8 @@ Freund, J., Brandmaier, A. M., Lewejohann, L., Kirste, I., Kritzler, M., Krüger
 Fujimoto, R. M. (1990). Parallel discrete event simulation. *Communications of the ACM*, 33(10), 30-53. https://doi.org/10.1145/84537.84545
 
 Glasserman, P., & Yao, D. D. (1992). Some guidelines and guarantees for common random numbers. *Management Science*, 38(6), 884-908. https://doi.org/10.1287/mnsc.38.6.884
+
+Gonzalez-Gomez, N., & Nazzi, T. (2012). Phonotactic acquisition in healthy preterm infants. *Developmental Science*, 15(6), 885-894. https://doi.org/10.1111/j.1467-7687.2012.01186.x
 
 Gundersen, O. E., & Kjensmo, S. (2018). State of the art: Reproducibility in artificial intelligence. *Proceedings of the AAAI Conference on Artificial Intelligence*, 32(1), 1644-1651. https://doi.org/10.1609/aaai.v32i1.11503
 
@@ -521,15 +602,19 @@ Henderson, P., Islam, R., Bachman, P., Pineau, J., Precup, D., & Meger, D. (2018
 
 Hesterberg, T. C. (2015). What teachers should know about the bootstrap: Resampling in the undergraduate statistics curriculum. *The American Statistician*, 69(4), 371-386. https://doi.org/10.1080/00031305.2015.1089789
 
+Hoff, E., Core, C., Place, S., Rumiche, R., Señor, M., & Parra, M. (2012). Dual language exposure and early bilingual development. *Journal of Child Language*, 39(1), 1-27. https://doi.org/10.1017/S0305000910000759
+
 Honegger, K., & de Bivort, B. (2018). Stochasticity, individuality and behavior. *Current Biology*, 28(1), R8-R12. https://doi.org/10.1016/j.cub.2017.11.058
 
 Howard, M. W., & Kahana, M. J. (2002). A distributed representation of temporal context. *Journal of Mathematical Psychology*, 46(3), 269-299. https://doi.org/10.1006/jmps.2001.1388
 
-Huber, R., Ghilardi, M. F., Massimini, M., Ferrarelli, F., Riedner, B. A., Peterson, M. J., & Tononi, G. (2006). Arm immobilization causes cortical plastic changes and locally decreases sleep slow wave activity. *Nature Neuroscience*, 9(9), 1169-1176. https://doi.org/10.1038/nn1758
-
 Huber, R., Ghilardi, M. F., Massimini, M., & Tononi, G. (2004). Local sleep and learning. *Nature*, 430, 78-81. https://doi.org/10.1038/nature02663
 
+Huber, R., Ghilardi, M. F., Massimini, M., Ferrarelli, F., Riedner, B. A., Peterson, M. J., & Tononi, G. (2006). Arm immobilization causes cortical plastic changes and locally decreases sleep slow wave activity. *Nature Neuroscience*, 9(9), 1169-1176. https://doi.org/10.1038/nn1758
+
 Jenkins, J. G., & Dallenbach, K. M. (1924). Obliviscence during sleep and waking. *The American Journal of Psychology*, 35(4), 605-612. https://doi.org/10.2307/1414040
+
+Kronmal, R. A. (1993). Spurious correlation and the fallacy of the ratio standard revisited. *Journal of the Royal Statistical Society, Series A*, 156(3), 379-392. https://doi.org/10.2307/2983064
 
 Lakens, D. (2017). Equivalence tests: A practical primer for t tests, correlations, and meta-analyses. *Social Psychological and Personality Science*, 8(4), 355-362. https://doi.org/10.1177/1948550617697177
 
@@ -547,11 +632,19 @@ L'Ecuyer, P., Simard, R., Chen, E. J., & Kelton, W. D. (2002). An object-oriente
 
 Lewandowsky, S., Oberauer, K., & Brown, G. D. A. (2009). No temporal decay in verbal short-term memory. *Trends in Cognitive Sciences*, 13(3), 120-126. https://doi.org/10.1016/j.tics.2008.12.003
 
+Machado, M. C., Bellemare, M. G., Talvitie, E., Veness, J., Hausknecht, M., & Bowling, M. (2018). Revisiting the Arcade Learning Environment: Evaluation protocols and open problems for general agents. *Journal of Artificial Intelligence Research*, 61, 523-562. https://doi.org/10.1613/jair.5699
+
 McKeeman, W. M. (1998). Differential testing for software. *Digital Technical Journal*, 10(1), 100-107.
+
+Montgomery, J. M., Nyhan, B., & Torres, M. (2018). How conditioning on posttreatment variables can ruin your experiment and what to do about it. *American Journal of Political Science*, 62(3), 760-775. https://doi.org/10.1111/ajps.12357
 
 Nosek, B. A., Ebersole, C. R., DeHaven, A. C., & Mellor, D. T. (2018). The preregistration revolution. *Proceedings of the National Academy of Sciences*, 115(11), 2600-2606. https://doi.org/10.1073/pnas.1708274114
 
 Oberauer, K., & Lewandowsky, S. (2008). Forgetting in immediate serial recall: Decay, temporal distinctiveness, or interference? *Psychological Review*, 115(3), 544-576. https://doi.org/10.1037/0033-295X.115.3.544
+
+Pearl, J. (2001). Direct and indirect effects. *Proceedings of the Seventeenth Conference on Uncertainty in Artificial Intelligence (UAI 2001)*, 411-420. arXiv:1301.2300.
+
+Peña, M., Pittaluga, E., & Mehler, J. (2010). Language acquisition in premature and full-term infants. *Proceedings of the National Academy of Sciences*, 107(8), 3823-3828. https://doi.org/10.1073/pnas.0914326107
 
 Pham, H. V., Qian, S., Wang, J., Lutellier, T., Rosenthal, J., Tan, L., Yu, Y., & Nagappan, N. (2020). Problems and opportunities in training deep learning software systems: An analysis of variance. *Proceedings of the 35th IEEE/ACM International Conference on Automated Software Engineering*, 771-783. https://doi.org/10.1145/3324884.3416545
 
@@ -566,6 +659,10 @@ Python Software Foundation. Command line and environment: PYTHONHASHSEED. https:
 Python Software Foundation. random: Generate pseudo-random numbers. https://docs.python.org/3/library/random.html (accessed 17 November 2026).
 
 Richter, S. H., Garner, J. P., & Würbel, H. (2009). Environmental standardization: Cure or cause of poor reproducibility in animal experiments? *Nature Methods*, 6(4), 257-261. https://doi.org/10.1038/nmeth.1312
+
+Robins, J. M., & Greenland, S. (1992). Identifiability and exchangeability for direct and indirect effects. *Epidemiology*, 3(2), 143-155. https://doi.org/10.1097/00001648-199203000-00013
+
+Rosenbaum, P. R. (1984). The consequences of adjustment for a concomitant variable that has been affected by the treatment. *Journal of the Royal Statistical Society, Series A*, 147(5), 656-666. https://doi.org/10.2307/2981697
 
 Salmon, J. K., Moraes, M. A., Dror, R. O., & Shaw, D. E. (2011). Parallel random numbers: As easy as 1, 2, 3. *Proceedings of the International Conference for High Performance Computing, Networking, Storage and Analysis (SC11)*, 1-12. https://doi.org/10.1145/2063384.2063405
 
@@ -583,9 +680,15 @@ Summers, C., & Dinneen, M. J. (2021). Nondeterminism and instability in neural n
 
 Tsao, A., Sugar, J., Lu, L., Wang, C., Knierim, J. J., Moser, M.-B., & Moser, E. I. (2018). Integrating time from experience in the lateral entorhinal cortex. *Nature*, 561, 57-62. https://doi.org/10.1038/s41586-018-0459-6
 
+Tully, T., Preat, T., Boynton, S. C., & Del Vecchio, M. (1994). Genetic dissection of consolidated memory in *Drosophila*. *Cell*, 79(1), 35-47. https://doi.org/10.1016/0092-8674(94)90398-0
+
+van Hasselt, H., Hessel, M., & Aslanides, J. (2019). When to use parametric models in reinforcement learning? *Advances in Neural Information Processing Systems 32*, 14322-14333.
+
 Voelkl, B., Altman, N. S., Forsman, A., Forstmeier, W., Gurevitch, J., Jaric, I., Karp, N. A., Kas, M. J., Schielzeth, H., Van de Casteele, T., & Würbel, H. (2020). Reproducibility of animal research in light of biological variation. *Nature Reviews Neuroscience*, 21(7), 384-393. https://doi.org/10.1038/s41583-020-0313-3
 
 Vyazovskiy, V. V., Cirelli, C., Pfister-Genskow, M., Faraguna, U., & Tononi, G. (2008). Molecular and electrophysiological evidence for net synaptic potentiation in wake and depression in sleep. *Nature Neuroscience*, 11(2), 200-208. https://doi.org/10.1038/nn2035
+
+Weisleder, A., & Fernald, A. (2013). Talking to children matters: Early language experience strengthens processing and builds vocabulary. *Psychological Science*, 24(11), 2143-2152. https://doi.org/10.1177/0956797613488145
 
 Wixted, J. T. (2004). The psychology and neuroscience of forgetting. *Annual Review of Psychology*, 55, 235-269. https://doi.org/10.1146/annurev.psych.55.090902.141555
 
