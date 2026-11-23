@@ -654,6 +654,10 @@ def sleep_replay_and_meta_plasticity(db_or_obj: Any = None, replay_limit: int = 
     # the pressure keeps responding to progress instead of saturating.
     persistent_pressure = _clamp(0.5 * (1.0 - avg_closure) + 0.3 * (1.0 - avg_outcome) + 0.2 * avg_overlap)
     plasticity = _clamp(0.28 + persistent_pressure * 0.35 + avg_overlap * 0.18 + (1.0 - avg_outcome) * 0.15)
+    # Since 18 November 2026 the plasticity level follows a BCM-like
+    # potentiation load instead of the gap pressure (v8_plasticity_drive.py).
+    from ki_system import v8_plasticity_drive as _plasticity_drive
+    plasticity = _plasticity_drive.fresh_plasticity(db, plasticity, _sleep_state(db))
     exploration_bias = _clamp(0.30 + avg_overlap * 0.35 + (1.0 - avg_outcome) * 0.20 + avg_no_candidate * 0.10)
     consolidation_bias = _clamp(0.25 + avg_closure * 0.45 + avg_outcome * 0.25 - persistent_pressure * 0.18)
     inhibition_bias = _clamp(0.20 + avg_no_candidate * 0.35 + avg_overlap * 0.12)

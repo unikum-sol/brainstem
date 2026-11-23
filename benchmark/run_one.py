@@ -74,7 +74,7 @@ def inject(cycle_no):
 cols = ["cycle", "seconds", "state", "dopamine", "dopamine_phasic", "serotonin", "noradrenaline", "acetylcholine",
         "glutamate", "gaba", "histamine", "orexin", "bdnf", "adenosine", "cortisol", "rpe", "pressure",
         "plasticity", "exploration", "consolidation", "inhibition", "revision", "meta_at_bound", "stable", "adj_applied",
-        "surprise", "na_phasic", "eta", "eta_raw", "sleep_gain", "probe_rows"]
+        "surprise", "na_phasic", "eta", "eta_raw", "sleep_gain", "gate_r", "probe_rows"]
 out = open(os.path.join(root, "learn_metrics.csv"), "w", newline="", encoding="utf-8")
 w = csv.DictWriter(out, fieldnames=cols); w.writeheader()
 exc = 0; findings = 0; t0 = time.time()
@@ -103,7 +103,7 @@ for i in range(1, cycles + 1):
            "adj_applied": one("SELECT state_change_allowed FROM phase6b_plasticity_adjustments ORDER BY id DESC LIMIT 1", "")}
     er = kv("encoding_rate_state")
     row.update({"surprise": fnum(min(1.0, 2.0 * abs(float(meta.get("reward_prediction_error") or 0)))),
-                "na_phasic": fnum(nm.get("noradrenaline_phasic")), "eta": fnum(er.get("eta")), "eta_raw": fnum(er.get("eta_raw")), "sleep_gain": fnum(er.get("sleep_gain")),
+                "na_phasic": fnum(nm.get("noradrenaline_phasic")), "eta": fnum(er.get("eta")), "eta_raw": fnum(er.get("eta_raw")), "sleep_gain": fnum(er.get("sleep_gain")), "gate_r": fnum(er.get("gate_r")),
                 "probe_rows": probe_rows})
     w.writerow(row); out.flush()
     if checkpoint_at and i == checkpoint_at:

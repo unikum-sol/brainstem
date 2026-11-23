@@ -24,7 +24,8 @@ Phase 0 always run at full rate (Saffran et al. 1996).
     Abar <- Abar + 0.02 (n - Abar)                slow reference (wake only)
     p     = tanh((A - Abar) / 0.045)              phasic deviation, -1 .. 1
     S     = max(0, (adenosine - a_on) / (1 - a_on))   saturation, a_on = 0.594
-    eta_raw = 1 + 0.3 max(p,0) - 0.3 S (1 - max(p,0)) - 0.1 max(-p,0)
+    r     = clamp(1 + (L_g - Lbar) / 0.10, 0.5, 1.5)      gate set by the plasticity level
+    eta_raw = 1 + 0.3 r max(p,0) - 0.3 S (1 - max(p,0)) - 0.1 max(-p,0)
     eta   = clamp(eta_raw, 0.05, 1)
 
 Sleep consolidation gain g, frozen at sleep onset: slow-wave consolidation
@@ -46,7 +47,7 @@ from ki_system import learning_clock
 
 STATE = "encoding_rate_state"
 LOG = "encoding_rate_cycles"
-DEFAULTS = {"mode": "adaptive", "a_on": "0.594", "alpha_fast": "0.3", "alpha_slow": "0.02",
+DEFAULTS = {"mode": "adaptive", "gate": "on", "a_on": "0.594", "alpha_fast": "0.3", "alpha_slow": "0.02",
             "surprise_scale": "0.045", "boost": "0.3", "saturation_drop": "0.3", "calm_drop": "0.1",
             "eta_min": "0.05", "sleep_gain_load": "0.5", "sleep_gain_surprise": "0.1",
             "sleep_gain_min": "0.85", "sleep_gain_max": "1.15", "sleep_ref_rate": "0.1"}
@@ -94,7 +95,7 @@ def begin_cycle(con):
     """Compute eta and g for the cycle that starts now."""
     ensure_schema(con)
     st = _kv(con, STATE)
-    p = {k: _f(st.get(k), _f(v)) for k, v in DEFAULTS.items() if k != "mode"}
+    p = {k: _f(st.get(k), _f(v)) for k, v in DEFAULTS.items() if k not in ("mode", "gate")}
     mode = st.get("mode", "adaptive")
     meta = _kv(con, "phase6a_meta_plasticity_state")
     ad_state = _kv(con, "phase7a_adenosine_state")
@@ -111,7 +112,26 @@ def begin_cycle(con):
     phasic = math.tanh((a_fast - a_slow) / p["surprise_scale"])
     saturation = max(0.0, (adenosine - p["a_on"]) / (1.0 - p["a_on"]))
     up = max(phasic, 0.0)
-    eta_raw = 1.0 + p["boost"] * up - p["saturation_drop"] * saturation * (1.0 - up) - p["calm_drop"] * max(-phasic, 0.0)
+    # Option C (pre-registration Plastizitaet_Antrieb, Nachtrag 1): the tonic
+    # plasticity level sets how far phasic noradrenaline can raise the rate
+    # (neuromodulators as a third factor, Seol et al. 2007; Fremaux &
+    # Gerstner 2016; Brzosko et al. 2019; metaplasticity, Abraham & Bear
+    # 1996). The level is low-passed and the gain rate-limited, so regulator
+    # steps of the plasticity chain do not reach the encoding rate as jumps.
+    gate_r = 1.0
+    if st.get("gate", "on") == "on":
+        level = _f(meta.get("last_plasticity_level"), 0.82)
+        lg = _f(st.get("gate_lg"), level) if "gate_lg" in st else level
+        lbar = _f(st.get("gate_lbar"), level) if "gate_lbar" in st else level
+        lg += 0.1 * (level - lg)
+        lbar += 0.005 * (lg - lbar)
+        r_prev = _f(st.get("gate_r"), 1.0)
+        r_target = _clamp(1.0 + (lg - lbar) / 0.10, 0.5, 1.5)
+        gate_r = max(r_prev - 0.05, min(r_prev + 0.05, r_target))
+        _set(con, "gate_lg", round(lg, 6))
+        _set(con, "gate_lbar", round(lbar, 6))
+        _set(con, "gate_r", round(gate_r, 6))
+    eta_raw = 1.0 + p["boost"] * gate_r * up - p["saturation_drop"] * saturation * (1.0 - up) - p["calm_drop"] * max(-phasic, 0.0)
     eta = _clamp(eta_raw, p["eta_min"], 1.0)
     g = _f(st.get("sleep_gain"), 1.0)
     if state == "sleep" and st.get("last_state", "wake") != "sleep":
