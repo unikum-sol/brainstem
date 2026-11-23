@@ -31,7 +31,7 @@
 - **Paket:** `ki_system`, 68 Python-Module, zusammen mit `main.py` 22.963 Zeilen
 - **Einstieg:** `python main.py --gui` (Admin-GUI), `python main.py --user-gui` (lesende Dialog-GUI)
 - **Systemprüfung:** `python -m ki_system.systemtest` (arbeitet auf einer Kopie der Datenbank)
-- **Einmalige Verdichtung der Protokolle:** `python -m ki_system.compact_logs <db> [--cutoff-ts EPOCH] [--vacuum]`
+- **Einmalige Verdichtung der Protokolle:** `python -m ki_system.compact_logs <db> [--cutoff-ts TS] [--vacuum]` (ohne `--cutoff-ts` bleiben die letzten 1.000 Lernzyklen nach der Lernuhr)
 - **Lern-Reset mit Korpuserhalt:** GUI-Button oder `python -m ki_system.reset_learning --apply`
 - Alle Module kompilieren fehlerfrei.
 

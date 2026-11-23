@@ -31,7 +31,7 @@
 - **Package:** `ki_system`, 68 Python modules, 22,963 lines including `main.py`
 - **Entry points:** `python main.py --gui` (admin GUI), `python main.py --user-gui` (read-only dialogue GUI)
 - **System check:** `python -m ki_system.systemtest` (runs on a copy of the database)
-- **One-time log compaction:** `python -m ki_system.compact_logs <db> [--cutoff-ts EPOCH] [--vacuum]`
+- **One-time log compaction:** `python -m ki_system.compact_logs <db> [--cutoff-ts TS] [--vacuum]` (without `--cutoff-ts` it keeps the last 1,000 learning cycles by the learning clock)
 - **Corpus-preserving learning reset:** GUI button or `python -m ki_system.reset_learning --apply`
 - All modules compile without errors.
 

@@ -1,14 +1,17 @@
 """One-time compaction of the experiment and event logs.
 
-Deletes log rows older than the last `--keep-seconds` of activity (default:
-the time span of the last RETENTION_CYCLES cycles, measured from the
-production run timing of about 11 s per cycle), keeps the lifetime totals of
-the outcome summaries, and optionally runs VACUUM.
+Deletes log rows older than the last RETENTION_CYCLES learning cycles, keeps
+the lifetime totals of the outcome summaries, and optionally runs VACUUM.
 
 Usage (always on a copy first):
-    python -m ki_system.compact_logs <db> [--cutoff-ts EPOCH] [--vacuum]
-Without --cutoff-ts the cutoff is the newest created_at of the outcome log
-minus RETENTION_CYCLES * 11 seconds.
+    python -m ki_system.compact_logs <db> [--cutoff-ts TS] [--vacuum]
+Without --cutoff-ts the cutoff follows the learning clock (learning_clock.py),
+which advances one tick per cycle:
+- clock with at least RETENTION_CYCLES cycles: base + cycle - RETENTION_CYCLES;
+- clock with fewer cycles: all clock cycles stay, and of the older wall-clock
+  rows the remaining cycles at the old production pace of 11 s per cycle;
+- no clock (database not run since 16 November 2026): the newest created_at
+  of the outcome log minus RETENTION_CYCLES * 11 seconds.
 """
 import argparse
 import sqlite3
@@ -21,13 +24,32 @@ def _cols(con, t):
     return {r[1] for r in con.execute("PRAGMA table_info(" + t + ")")}
 
 
+WALL_SECONDS_PER_CYCLE = 11
+
+
+def default_cutoff(con, retention: int = RETENTION_CYCLES):
+    """Cutoff timestamp that keeps the last `retention` learning cycles."""
+    clock = None
+    if con.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='learning_clock'").fetchone():
+        rows = dict(con.execute("SELECT key, value FROM learning_clock").fetchall())
+        if "base" in rows and "cycle" in rows:
+            clock = (int(rows["base"]), int(rows["cycle"]))
+    if clock is None:
+        newest = con.execute("SELECT MAX(created_at) FROM " + OUTCOMES).fetchone()[0] or 0
+        return int(newest) - retention * WALL_SECONDS_PER_CYCLE, "wall clock, no learning clock"
+    base, cycle = clock
+    if cycle >= retention:
+        return base + cycle - retention, "learning clock"
+    return base - (retention - cycle) * WALL_SECONDS_PER_CYCLE, "learning clock plus older wall-clock rows"
+
+
 def compact(db_path: str, cutoff_ts: int = None, vacuum: bool = False) -> dict:
     con = sqlite3.connect(db_path, timeout=60)
     t0 = time.time()
+    rule = "given"
     if cutoff_ts is None:
-        newest = con.execute("SELECT MAX(created_at) FROM " + OUTCOMES).fetchone()[0] or 0
-        cutoff_ts = int(newest) - RETENTION_CYCLES * 11
-    report = {"cutoff_ts": cutoff_ts, "deleted": {}}
+        cutoff_ts, rule = default_cutoff(con)
+    report = {"cutoff_ts": cutoff_ts, "cutoff_rule": rule, "deleted": {}}
     trig = con.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (OUTCOME_DELETE_TRIGGER,)).fetchone()
     con.execute("BEGIN")
     if trig:
