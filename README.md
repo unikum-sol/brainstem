@@ -1,4 +1,4 @@
-## BrainStem Update 23.11.26
+## BrainStem Update 30.11.26
 
 [![Status: Experimental](https://img.shields.io/badge/status-experimental-orange)](#current-state)
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue)](#running-the-system)
@@ -38,10 +38,11 @@ Inspiration: BrainStem was inspired by [Working-memory-depth-recurrence](https:/
 ---
 ### Current State
 
-#### Status as of 23 November 2026
+#### Status as of 30 November 2026
 
 All cycle counts are system cycles; one autonomous-learning cycle in the GUI comprises 5 of them (see [Cycle units](#cycle-units)).
 
+- **Word formation (24 to 27 November 2026, experimental, not in production):** after about 12,000 cycles the production state had not confirmed a single word, because every boundary was its own hypothesis and no code ever confirmed a unit. Following an advisory council, an experimental word-unit mode (`lexical_mode=units`) learns whole units instead of boundaries: a boundary is a local rise of forward and backward branching entropy over context lengths 1 to 4 (Harris 1955; Saffran et al. 1996; Pelucchi et al. 2009), spaces are ordinary input characters whose role the system has to discover itself, and a unit is first recognised and then confirmed after sleep (Dumay & Gaskell 2007; Tamminen et al. 2010). From the same state the mode confirms about 700 units in 1,000 cycles in every seed, about 74 % of them whole words: first function words such as und, die and für, then content words such as Entwicklung, Funktion and Hardware, plus stems such as entwick. Every unit traces back to its chunk. Three pre-registered variants were compared with the production code over 1,000 cycles. Word formation held in every run, but none passed the strict non-inferiority rules: after the switch the system sleeps about 5 % less, and the old stock of boundary hypotheses competes for replay. The last variant removes that replay quota and learns clearly more sentence hypotheses (graduations +16 %, sentence gain +12.3, 95 % interval +5.6 to +18.9) and relations (+41 %), but its total stable gain is inconclusive (−14.3, interval −22.9 to −5.6, margin −16.25), because the old boundaries no longer graduate, and fact retractions rose above the limit (75.4 against 66.8, limit 70.1); no stable hypothesis was lost. Production is unchanged; the experimental code is on the branch `experiment/word-units`. Details: the project status reports under `docs/`.
 - **Runtime chain:** 36 phase modules plus a log-retention maintenance step, the encoding rate and the cycle transaction, loaded by `ki_system/phase_registry.py`. The chain top is the cycle transaction (`v8_cycle_transaction`).
 - **Production run (13 November 2026):** 5,000 cycles on the full corpus without exceptions or hidden errors. Stable hypotheses grew from 36 to 2,597, facts from 36 to 819 (101 retracted after lost competitions), relations from 0 to 493; the corpus was read completely and no regulator reached a boundary.
 - **Database hygiene and learning fixes (13 November 2026):** the experiment event logs are now kept for the last 1,000 cycles only (a one-time compaction shrinks the 20.5 GB database to 5.8 GB with unchanged lifetime summaries); experiments now report closure when their gap actually closes; replay effectiveness is measured as a cued-versus-uncued contrast; exploration follows learning progress; and ontology categories are stable (10 promotions and 1 retraction in 1,000 cycles, before about 200 of each). A final 1,000-cycle learning run met all nine calibration criteria.
@@ -74,6 +75,7 @@ A full read-through of the corpus and more than 11,500 learning cycles ran witho
 
 ---
 ### Next Major Steps
+- **Open decision: fresh start with word formation.** The word-unit mode is held back by the transition from the old state, not by word learning itself. The next candidate step is a fresh start from the corpus-only database (167,661 chunks, nothing learned) with the word-unit code: archive the current production database, run a short test, then record a new baseline.
 - Ontology from sentence frames: once words are confirmed, form categories from fillers that share at least two frames across different articles, instead of co-occurrence; use syllable classes to support word segmentation.
 - Content-weighted maturity: observe the shadow value over several runs before coupling it to the sleep rhythm.
 - Observe the reward prediction error, learning progress and meta-parameter regulation over a long production run, and how the closure signal develops as more gaps are resolved.

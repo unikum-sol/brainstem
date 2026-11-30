@@ -74,15 +74,16 @@ def inject(cycle_no):
 cols = ["cycle", "seconds", "state", "dopamine", "dopamine_phasic", "serotonin", "noradrenaline", "acetylcholine",
         "glutamate", "gaba", "histamine", "orexin", "bdnf", "adenosine", "cortisol", "rpe", "pressure",
         "plasticity", "exploration", "consolidation", "inhibition", "revision", "meta_at_bound", "stable", "adj_applied",
-        "surprise", "na_phasic", "eta", "eta_raw", "sleep_gain", "gate_r", "probe_rows"]
+        "surprise", "na_phasic", "eta", "eta_raw", "sleep_gain", "gate_r", "probe_rows",
+        "cpu", "words_recognised", "words_consolidated", "words_confirmed"]
 out = open(os.path.join(root, "learn_metrics.csv"), "w", newline="", encoding="utf-8")
 w = csv.DictWriter(out, fieldnames=cols); w.writeheader()
 exc = 0; findings = 0; t0 = time.time()
 for i in range(1, cycles + 1):
-    ts = time.time()
+    ts = time.time(); tc = time.process_time()
     try:
         inject(i)
-        res = loop.cycle(); c.commit()
+        res = loop.cycle(); c.commit(); cpu = time.process_time() - tc
         s = diag.summarize_cycle_result(res); findings += len(s["fatal_errors"]) + len(s["warnings"])
     except Exception:
         exc += 1; print(label, "EXCEPTION", i, traceback.format_exc()[-600:], flush=True); continue
@@ -105,6 +106,10 @@ for i in range(1, cycles + 1):
     row.update({"surprise": fnum(min(1.0, 2.0 * abs(float(meta.get("reward_prediction_error") or 0)))),
                 "na_phasic": fnum(nm.get("noradrenaline_phasic")), "eta": fnum(er.get("eta")), "eta_raw": fnum(er.get("eta_raw")), "sleep_gain": fnum(er.get("sleep_gain")), "gate_r": fnum(er.get("gate_r")),
                 "probe_rows": probe_rows})
+    st_words = dict(c.execute("SELECT stage, COUNT(*) FROM lexical_unit_forms WHERE stage IN ('recognised','consolidated') GROUP BY stage").fetchall()) if one("SELECT COUNT(*) FROM sqlite_master WHERE name='lexical_unit_forms'", 0) else {}
+    row.update({"cpu": round(cpu, 3), "words_recognised": st_words.get("recognised", 0),
+                "words_consolidated": st_words.get("consolidated", 0),
+                "words_confirmed": one("SELECT COUNT(*) FROM lexical_units WHERE status='confirmed'", 0)})
     w.writerow(row); out.flush()
     if checkpoint_at and i == checkpoint_at:
         c.execute("PRAGMA wal_checkpoint(TRUNCATE)")
