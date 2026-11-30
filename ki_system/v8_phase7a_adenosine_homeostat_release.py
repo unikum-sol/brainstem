@@ -180,7 +180,36 @@ def _measure_encoding_load(con,update):
     share=_clamp(_to_float(_get(con,"outcome_load_share",0.2),0.2))
     l_h=_novelty(con,deltas["context_hypotheses"],"novelty_reference_hypotheses",alpha,update)
     l_o=_novelty(con,deltas["phase5g_experiment_outcomes"],"novelty_reference_outcomes",alpha,update)
-    return {"encoding_load":_clamp((1-share)*l_h+share*l_o),"new_hypotheses":deltas["context_hypotheses"],"new_outcomes":deltas["phase5g_experiment_outcomes"],"hypothesis_load":l_h,"outcome_load":l_o}
+    if not _word_units_active(con):
+        return {"encoding_load":_clamp((1-share)*l_h+share*l_o),"new_hypotheses":deltas["context_hypotheses"],"new_outcomes":deltas["phase5g_experiment_outcomes"],"hypothesis_load":l_h,"outcome_load":l_o}
+    # Word level (lexical_mode=units): all wake plasticity feeds one shared
+    # pool, as adenosine from all sources does. Each stream gives a drive
+    # h = ln(1 + n/ref) = -ln(1 - l), relative to its own reference; the
+    # drives add up with the existing outcome share (0.2) and an equal split
+    # of the rest, and the pool saturates once against its own running mean
+    # (start ln 2, the drive of a stream at its own reference). A steady pool
+    # gives a load near 0.5 whatever the number of streams; sparse streams
+    # are evened out by the pool instead of counting as zero.
+    # Literatur: Benington & Heller 1995; Porkka-Heiskanen et al. 1997;
+    # Turrigiano 2008; Tononi & Cirelli 2014; Krueger et al. 2008
+    cur=_max_id(con,"lexical_unit_forms"); last=st.get("last_word_form_max_id")
+    m=max(0,cur-_to_int(last,cur)) if last is not None else 0
+    _kv_set(con,"phase7a_state","last_word_form_max_id",cur)
+    l_w=_novelty(con,m,"novelty_reference_words",alpha,update)
+    w_s=(1.0-share)/2.0
+    drive=w_s*(-math.log(1.0-l_h))+w_s*(-math.log(1.0-l_w))+share*(-math.log(1.0-l_o))
+    ref=_to_float(_get(con,"novelty_reference_drive",math.log(2.0)),math.log(2.0))
+    if ref<=0.0: ref=math.log(2.0)
+    load=drive/(drive+ref) if drive>0 else 0.0
+    if update: _set(con,"novelty_reference_drive",round((1-alpha)*ref+alpha*drive,6))
+    _set(con,"last_word_load",round(l_w,6)); _set(con,"last_new_word_forms",m); _set(con,"last_pool_drive",round(drive,6))
+    return {"encoding_load":_clamp(load),"new_hypotheses":deltas["context_hypotheses"],"new_outcomes":deltas["phase5g_experiment_outcomes"],"hypothesis_load":l_h,"outcome_load":l_o,"new_word_forms":m,"word_load":l_w,"pool_drive":drive}
+def _word_units_active(con):
+    # Same switch and default as Phase 0 (lexical_mode, default units). In
+    # legacy mode nothing of the word level is read or written here.
+    if not _table_exists(con,"lexical_unit_forms") or not _table_exists(con,"phase0_lexical_state"): return False
+    r=con.execute("SELECT value FROM phase0_lexical_state WHERE key='lexical_mode'").fetchone()
+    return str(r[0] if r else "units").strip().lower()=="units"
 def _maturity(con):
     knowledge=0
     if _table_exists(con,"context_hypotheses"):

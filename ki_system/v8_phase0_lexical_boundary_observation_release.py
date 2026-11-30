@@ -235,7 +235,7 @@ def _signature_for_boundary(text, position, k):
     return left + "\u2758" + right
 
 
-def observe_lexical_boundaries(con, neuromodulators):
+def observe_lexical_boundaries(con, neuromodulators, boundaries=True, processed=None):
     state = _read_kv(con, STATE_TABLE)
     if str(state.get("enabled", "true")).strip().lower() != "true":
         return {"status": "phase0_disabled", "candidates_created": 0, "candidates_reobserved": 0}
@@ -271,6 +271,16 @@ def observe_lexical_boundaries(con, neuromodulators):
         last_id = chunk_id
         text = _norm(raw_text, text_limit)
         if len(text) <= k:
+            continue
+
+        if processed is not None:
+            processed.append((chunk_id, text))
+        if not boundaries:
+            # Units mode: only the transition statistics below are updated.
+            for i in range(k, len(text)):
+                context = text[i - k:i]
+                key = (context, text[i])
+                pending_transition_updates[key] = pending_transition_updates.get(key, 0) + 1
             continue
 
         distinct_contexts = {text[i - k:i] for i in range(k, len(text))}
@@ -479,16 +489,31 @@ def managed_cycle(self, progress=None):
         con = _db(self)
         ensure_schema(con)
         neuromod = _neuromodulators(con)
-        obs_result = observe_lexical_boundaries(con, neuromod)
+        # Mode 'units' (since 24 November 2026, Audits/Wortbildung_Vorabregistrierung_2026-11-24.md):
+        # words are learned as whole units (v8_lexical_units.py); no new
+        # boundary hypotheses. The transition statistics keep running for the
+        # cue competition. Mode 'legacy' is the earlier behaviour.
+        mode = str(_read_kv(con, STATE_TABLE).get("lexical_mode", "units")).strip().lower()
+        if mode == "legacy":
+            obs_result = observe_lexical_boundaries(con, neuromod)
+            words_result = None
+        else:
+            batch = []
+            obs_result = observe_lexical_boundaries(con, neuromod, boundaries=False, processed=batch)
+            from ki_system import v8_lexical_units as _lexical_units
+            words_result = _lexical_units.run_cycle(con, batch, lambda t: _norm(t, 3000))
+            con.commit()
         unit_result = _derive_lexical_units(con)
     except Exception as exc:
         obs_result = {"status": "phase0_error", "error": type(exc).__name__ + ":" + str(exc)}
         unit_result = {"units_derived": 0}
+        words_result = None
     return {
         "phase": PHASE,
         "downstream_result": result_prev,
         "phase0_lexical_result": obs_result,
         "phase0_units_result": unit_result,
+        "phase0_word_units_result": words_result,
     }
 
 

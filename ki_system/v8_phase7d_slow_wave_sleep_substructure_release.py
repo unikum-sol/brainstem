@@ -88,6 +88,15 @@ def _to_int(x, d=0):
     try: return int(x)
     except Exception: return d
 def _table_exists(con, t): return con.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (t,)).fetchone() is not None
+
+
+def _word_units_active(con):
+    # Same switch and default as Phase 0 and 7a (lexical_mode, default units).
+    # Read only; in legacy mode nothing changes here.
+    if not _table_exists(con, "lexical_unit_forms") or not _table_exists(con, "phase0_lexical_state"):
+        return False
+    r = con.execute("SELECT value FROM phase0_lexical_state WHERE key='lexical_mode'").fetchone()
+    return str(r[0] if r else "units").strip().lower() == "units"
 def _index_exists(con, i): return con.execute("SELECT name FROM sqlite_master WHERE type='index' AND name=?", (i,)).fetchone() is not None
 def _columns(con, t):
     if not _table_exists(con, t): return []
@@ -401,6 +410,12 @@ def _build_candidate_pool(con, pool_size, anchor_ratio, context_hypotheses_min_n
         # Lexical boundaries take part in replay with their own role quota;
         # phase7d_state.lexical_boundary_pool_isolated='true' excludes them.
         isolate_lexical = str(state.get("lexical_boundary_pool_isolated", "false")).strip().lower() == "true"
+        # Word level (lexical_mode=units): boundary hypotheses are no longer
+        # encoded in wake, so they lose their novel replay quota (no wake tag,
+        # no replay priority; Frey & Morris 1997, Redondo & Morris 2011).
+        # Already tagged boundaries can still finish on the tagged track.
+        if not isolate_lexical and _word_units_active(con):
+            isolate_lexical = True
         shares = {"uncertain_hypothesis": _clamp(_get_sw(con, "sentence_role_min_quota", 0.5)),
                   "uncertain_relation_hypothesis": _clamp(_get_sw(con, "relation_role_share", 0.25))}
         if not isolate_lexical:
